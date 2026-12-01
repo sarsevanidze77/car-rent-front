@@ -1,234 +1,177 @@
+
 import { useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
+import "./Profile.css";
+
+const API = "http://localhost:3000";
 
 function Profile() {
+  const { language } = useLanguage();
 
-  const user = localStorage.getItem("user");
+  const user = localStorage.getItem("user") || "User";
 
   const [avatar, setAvatar] = useState(
     localStorage.getItem("avatar") || ""
   );
 
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const translations = {
+    ka: {
+      title: "ჩემი პროფილი",
+      email: "ელფოსტის მისამართი",
+      changePhoto: "პროფილის ფოტოს შეცვლა",
+      uploading: "იტვირთება...",
+      invalid: "აირჩიე სურათის ფაილი.",
+      uploadError: "ფოტოს ატვირთვა ვერ მოხერხდა",
+      uploadSuccess: "ფოტო წარმატებით განახლდა!",
+      connection: "სერვერთან დაკავშირება ვერ მოხერხდა",
+    },
+    en: {
+      title: "My Profile",
+      email: "Email Address",
+      changePhoto: "Change Profile Photo",
+      uploading: "Uploading...",
+      invalid: "Please select an image file.",
+      uploadError: "Could not upload photo",
+      uploadSuccess: "Photo successfully updated!",
+      connection: "Could not connect to the server",
+    },
+    ru: {
+      title: "Мой профиль",
+      email: "Адрес электронной почты",
+      changePhoto: "Изменить фото профиля",
+      uploading: "Загрузка...",
+      invalid: "Выберите файл изображения.",
+      uploadError: "Не удалось загрузить фото",
+      uploadSuccess: "Фото успешно обновлено!",
+      connection: "Не удалось подключиться к серверу",
+    },
+  };
+
+  const t = translations[language] || translations.ka;
+
+  const getAvatar = () => {
+    if (!avatar || avatar === "/images/default-avatar.png") {
+      return `https://ui-avatars.com/api/?name=${encodeURIComponent(
+        user
+      )}&background=e5e7eb&color=374151&size=200`;
+    }
+
+    return avatar.startsWith("http")
+      ? avatar
+      : `${API}${avatar.startsWith("/") ? "" : "/"}${avatar}`;
+  };
 
   const uploadImage = async (e) => {
-
     const file = e.target.files[0];
 
     if (!file) return;
 
-
-    const formData = new FormData();
-
-    formData.append("avatar", file);
-
-
-    try {
-
-      const res = await fetch(
-        "http://localhost:3000/upload-avatar",
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-
-      const data = await res.json();
-
-
-      if (data.success) {
-
-        const photo = "http://localhost:3000" + data.image;
-
-
-        setAvatar(photo);
-
-        localStorage.setItem("avatar", photo);
-
-
-      } else {
-
-        alert(data.message);
-
-      }
-
-
-    } catch(err) {
-
-      console.log(err);
-      alert("ფოტოს ატვირთვა ვერ მოხერხდა");
-
+    if (!file.type.startsWith("image/")) {
+      setSuccess(false);
+      setMessage(t.invalid);
+      e.target.value = "";
+      return;
     }
 
+    const formData = new FormData();
+    formData.append("avatar", file);
+    formData.append("email", user);
+
+    try {
+      setLoading(true);
+      setMessage("");
+
+      const response = await fetch(`${API}/upload-avatar`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+        },
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.avatar) {
+        throw new Error(data.message || t.uploadError);
+      }
+
+      setAvatar(data.avatar);
+      localStorage.setItem("avatar", data.avatar);
+
+      setSuccess(true);
+      setMessage(t.uploadSuccess);
+
+      window.dispatchEvent(new Event("avatarUpdated"));
+    } catch (error) {
+      console.error("AVATAR UPLOAD ERROR:", error);
+      setSuccess(false);
+      setMessage(error.message || t.connection);
+    } finally {
+      setLoading(false);
+      e.target.value = "";
+    }
   };
-
-
-
-  const logout = () => {
-
-    localStorage.removeItem("user");
-    localStorage.removeItem("avatar");
-
-    window.location.href = "/";
-
-  };
-
-
 
   return (
-
-    <div style={styles.page}>
-
-      <div style={styles.card}>
-
-
-        <h2 style={styles.title}>
-          👤 User Profile
-        </h2>
-
-
-
-        {avatar ? (
+    <div className="profile-page">
+      <div className="profile-container">
+        <div className="profile-card">
+          <h1>{t.title}</h1>
 
           <img
-            src={avatar}
-            alt="profile"
-            style={styles.avatar}
+            src={getAvatar()}
+            alt="Profile"
+            className="profile-avatar"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src =
+                "https://ui-avatars.com/api/?name=User&background=e5e7eb&color=374151&size=200";
+            }}
           />
 
-        ) : (
+          <h2>{user}</h2>
 
-          <div style={styles.noAvatar}>
-            👤
+          <div className="profile-info">
+            <p className="profile-label">{t.email}</p>
+            <p className="profile-email">{user}</p>
           </div>
 
-        )}
+          <label
+            className="upload-label"
+            style={{
+              opacity: loading ? 0.6 : 1,
+              cursor: loading ? "not-allowed" : "pointer",
+            }}
+          >
+            {loading ? t.uploading : t.changePhoto}
 
+            <input
+              type="file"
+              accept="image/*"
+              onChange={uploadImage}
+              disabled={loading}
+              hidden
+            />
+          </label>
 
-
-        <input
-          id="photo"
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={uploadImage}
-        />
-
-
-
-        <button
-          style={styles.upload}
-          onClick={() =>
-            document.getElementById("photo").click()
-          }
-        >
-          Change Photo
-        </button>
-
-
-
-        <p style={styles.email}>
-          {user}
-        </p>
-
-
-
-        <button
-          style={styles.button}
-          onClick={logout}
-        >
-          Logout
-        </button>
-
-
+          {message && (
+            <p
+              className="profile-message"
+              style={{
+                color: success ? "#16a34a" : "#ef4444",
+              }}
+            >
+              {message}
+            </p>
+          )}
+        </div>
       </div>
-
     </div>
-
   );
 }
-
-
-const styles = {
-
-  page:{
-    minHeight:"100vh",
-    display:"flex",
-    justifyContent:"center",
-    alignItems:"center",
-    background:"#020617",
-  },
-
-
-  card:{
-    width:"350px",
-    background:"#0f172a",
-    padding:"30px",
-    borderRadius:"16px",
-    textAlign:"center",
-    boxShadow:"0 20px 50px rgba(0,0,0,0.5)",
-  },
-
-
-  title:{
-    color:"white",
-    marginBottom:"20px",
-  },
-
-
-  avatar:{
-    width:"120px",
-    height:"120px",
-    borderRadius:"50%",
-    objectFit:"cover",
-    marginBottom:"15px",
-  },
-
-
-  noAvatar:{
-    width:"120px",
-    height:"120px",
-    borderRadius:"50%",
-    background:"#334155",
-    color:"white",
-    display:"flex",
-    alignItems:"center",
-    justifyContent:"center",
-    margin:"auto",
-    marginBottom:"15px",
-    fontSize:"35px",
-  },
-
-
-  email:{
-    color:"#cbd5e1",
-    margin:"20px 0",
-  },
-
-
-  upload:{
-    width:"100%",
-    padding:"12px",
-    marginTop:"10px",
-    border:"none",
-    borderRadius:"10px",
-    background:"#3b82f6",
-    color:"white",
-    cursor:"pointer",
-  },
-
-
-  button:{
-    width:"100%",
-    padding:"12px",
-    border:"none",
-    borderRadius:"10px",
-    background:"#ef4444",
-    color:"white",
-    cursor:"pointer",
-    fontWeight:"bold",
-  }
-
-};
-
 
 export default Profile;
